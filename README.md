@@ -131,8 +131,9 @@ Nightly cron: `backup-database.sh all` (02:30, verified mysqldump, 14 days) and 
 `./scripts/validate.sh` runs locally and in CI (`.github/workflows/validate.yml`): bash syntax, shellcheck,
 LF line endings, executable bits, descriptor format, every template renders with no placeholder left, nginx ↔
 PHP-FPM socket agreement, rate-limit zones defined, referenced files exist, every script documented.
-`nginx -t`, `sshd -t`, `php-fpm -t`, MySQL grants and certbot can only run on a VM; the scripts run those checks
-themselves before applying anything.
+CI additionally runs the real `nginx -t`, `sshd -t`, `php-fpm -t` and `supervisorctl reread` against the rendered
+files on an Ubuntu 24.04 runner. MySQL grants, certbot, UFW and the deploy flow itself can only be exercised on a
+VM; the scripts run their own checks before applying anything there.
 
 ## Status
 

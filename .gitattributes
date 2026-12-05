@@ -1,0 +1,7 @@
+# Scripts and configs are consumed by Linux: always LF, even when checked out on Windows.
+* text=auto eol=lf
+*.sh text eol=lf
+*.conf text eol=lf
+*.template text eol=lf
+*.cnf text eol=lf
+*.ini text eol=lf

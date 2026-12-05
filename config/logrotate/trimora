@@ -1,0 +1,26 @@
+# Log rotation for every TriMora app. Installed to /etc/logrotate.d/trimora by bootstrap-server.sh.
+# nginx and php-fpm ship their own rotation for /var/log/nginx and /var/log/php*-fpm.log.
+
+/var/log/trimora/*.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 www-data adm
+}
+
+# Laravel's own daily logs (LOG_CHANNEL=daily writes one file per day; LOG_CHANNEL=single writes laravel.log).
+/var/www/apps/*/storage/logs/*.log {
+    weekly
+    rotate 8
+    maxsize 50M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    su www-data www-data
+}

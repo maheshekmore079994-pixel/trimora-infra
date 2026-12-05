@@ -1,0 +1,33 @@
+# Fail2ban jails for a TriMora VM. Installed to /etc/fail2ban/jail.local by bootstrap-server.sh.
+# Bans are done through UFW so they show up in `ufw status` and vanish on expiry.
+
+[DEFAULT]
+banaction = ufw
+bantime = 1h
+findtime = 10m
+maxretry = 5
+# Never ban the loopback or private ranges (the VCN / VPC).
+ignoreip = 127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+backend = systemd
+
+[sshd]
+enabled = true
+mode = aggressive
+port = ssh
+
+# Repeated 4xx bursts against nginx (scanners). Uses nginx's own log; conservative thresholds.
+[nginx-http-auth]
+enabled = true
+
+[nginx-botsearch]
+enabled = true
+logpath = /var/log/nginx/*access.log
+maxretry = 10
+
+# Too many 429s from the login rate limit in a short time = someone guessing passwords.
+[nginx-limit-req]
+enabled = true
+logpath = /var/log/nginx/*error.log
+maxretry = 20
+findtime = 5m
+bantime = 30m

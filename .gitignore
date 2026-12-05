@@ -1,0 +1,17 @@
+# Secrets never belong here
+*.env
+.env*
+!apps/example.conf
+*.db
+*.pem
+*.key
+*.p12
+rclone.conf
+id_ed25519*
+id_rsa*
+
+# Local scratch
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,28 @@
+; PHP-FPM pool for {{APP_NAME}} — one pool per application so a runaway app cannot starve the others and each
+; has its own socket, log and limits. Rendered by setup-nginx-app.sh into /etc/php/{{PHP_VERSION}}/fpm/pool.d/.
+[{{APP_NAME}}]
+user = {{WEB_USER}}
+group = {{WEB_USER}}
+listen = /run/php/php{{PHP_VERSION}}-fpm-{{APP_NAME}}.sock
+listen.owner = {{WEB_USER}}
+listen.group = {{WEB_USER}}
+listen.mode = 0660
+
+; Sized for a 12 GB VM shared by several small apps: ~40 MB per child, up to 10 children per app.
+pm = dynamic
+pm.max_children = 10
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 3
+pm.max_requests = 500
+pm.process_idle_timeout = 30s
+request_terminate_timeout = 120s
+
+php_admin_value[error_log] = /var/log/trimora/{{APP_NAME}}-php.log
+php_admin_flag[log_errors] = on
+php_admin_value[upload_max_filesize] = {{APP_UPLOAD_MAX}}
+php_admin_value[post_max_size] = {{APP_UPLOAD_MAX}}
+php_admin_value[memory_limit] = 256M
+php_admin_value[open_basedir] = {{APP_DIR}}:/tmp:/usr/share/php:/dev/urandom
+php_admin_value[session.save_path] = {{APP_DIR}}/storage/framework/sessions
+php_value[date.timezone] = Asia/Kolkata

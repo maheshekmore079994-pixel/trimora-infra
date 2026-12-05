@@ -1,0 +1,18 @@
+; Queue workers for {{APP_NAME}} — rendered by setup-supervisor.sh into /etc/supervisor/conf.d/{{APP_NAME}}-worker.conf
+; Only installed when apps/{{APP_NAME}}.conf sets APP_QUEUE_WORKERS above 0 (an app with QUEUE_CONNECTION=sync needs none).
+[program:{{APP_NAME}}-worker]
+process_name=%(program_name)s_%(process_num)02d
+command=/usr/bin/php{{PHP_VERSION}} {{APP_DIR}}/artisan queue:work --queue={{QUEUE_NAME}} --sleep=3 --tries=3 --max-time=3600 --memory=128
+directory={{APP_DIR}}
+user={{WEB_USER}}
+numprocs={{WORKERS}}
+autostart=true
+autorestart=true
+startsecs=5
+stopasgroup=true
+killasgroup=true
+stopwaitsecs=60
+redirect_stderr=true
+stdout_logfile=/var/log/trimora/{{APP_NAME}}-worker.log
+stdout_logfile_maxbytes=10MB
+stdout_logfile_backups=3

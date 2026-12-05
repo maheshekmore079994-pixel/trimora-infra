@@ -1,0 +1,49 @@
+# Runs scripts/validate.sh on every push and pull request. GitHub-hosted runners are free for public
+# repositories and included (2,000 min/month) for private ones; this job takes under a minute.
+name: validate
+on:
+  push:
+  pull_request:
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck nginx-core
+      - name: Local checks (syntax, shellcheck, templates, consistency)
+        run: ./scripts/validate.sh
+      - name: nginx -t on the rendered templates (real nginx binary, no services started)
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2034
+          TRIMORA_SECRETS_DIR=/tmp/x source scripts/lib/common.sh
+          sudo install -d /etc/nginx/snippets /etc/nginx/conf.d /etc/nginx/sites-enabled /var/www/apps/demo/public
+          sudo install -m 644 config/nginx/snippets/trimora-security-headers.conf /etc/nginx/snippets/
+          sudo install -m 644 config/nginx/conf.d/trimora-ratelimit.conf config/nginx/conf.d/trimora-cloudflare.conf /etc/nginx/conf.d/
+          render_template config/nginx/laravel-app.conf.template /tmp/demo.conf APP_NAME=demo APP_DIR=/var/www/apps/demo APP_DOMAIN=demo.example.com PHP_VERSION=8.3 APP_UPLOAD_MAX=20M
+          render_template config/nginx/static-react.conf.template /tmp/demo-static.conf APP_NAME=demo-static APP_DIR=/var/www/apps/demo APP_DOMAIN=static.example.com PHP_VERSION=8.3 APP_UPLOAD_MAX=20M
+          sudo install -m 644 /tmp/demo.conf /tmp/demo-static.conf /etc/nginx/sites-enabled/
+          sudo rm -f /etc/nginx/sites-enabled/default
+          sudo nginx -t
+      - name: sshd -t on the rendered hardening file
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2034
+          TRIMORA_SECRETS_DIR=/tmp/x source scripts/lib/common.sh
+          render_template config/sshd/99-trimora.conf /tmp/99-trimora.conf ADMIN_USER=runner
+          sudo install -m 644 /tmp/99-trimora.conf /etc/ssh/sshd_config.d/99-trimora.conf
+          sudo sshd -t
+      - name: php-fpm pool and supervisor config parse
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2034
+          TRIMORA_SECRETS_DIR=/tmp/x source scripts/lib/common.sh
+          sudo apt-get install -y -q php8.3-fpm supervisor
+          render_template config/php/fpm-pool.conf.template /tmp/demo-pool.conf APP_NAME=demo APP_DIR=/var/www/apps/demo PHP_VERSION=8.3 WEB_USER=www-data APP_UPLOAD_MAX=20M
+          sudo install -d /var/log/trimora
+          sudo install -m 644 /tmp/demo-pool.conf /etc/php/8.3/fpm/pool.d/demo.conf
+          sudo php-fpm8.3 -t
+          render_template config/supervisor/laravel-worker.conf.template /tmp/demo-worker.conf APP_NAME=demo APP_DIR=/var/www/apps/demo PHP_VERSION=8.3 WEB_USER=www-data QUEUE_NAME=default WORKERS=2
+          sudo install -m 644 /tmp/demo-worker.conf /etc/supervisor/conf.d/demo-worker.conf
+          sudo supervisord -c /etc/supervisor/supervisord.conf -n & sleep 3; sudo supervisorctl reread

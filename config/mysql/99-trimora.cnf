@@ -1,0 +1,26 @@
+# MySQL 8 settings for a small shared VM. Installed to /etc/mysql/mysql.conf.d/99-trimora.cnf by bootstrap-server.sh.
+[mysqld]
+# Never reachable from outside the VM. Apps connect over 127.0.0.1; UFW also blocks 3306.
+bind-address = 127.0.0.1
+mysqlx = OFF
+skip-name-resolve = ON
+
+# Memory: a few small apps on 12 GB (Oracle A1) or 1 GB (AWS t-class free tier). Keep this modest; raise
+# innodb_buffer_pool_size to 2G on the A1 VM once everything else is sized.
+innodb_buffer_pool_size = 512M
+innodb_log_file_size = 128M
+innodb_flush_log_at_trx_commit = 1
+innodb_file_per_table = ON
+max_connections = 100
+table_open_cache = 1000
+tmp_table_size = 64M
+max_heap_table_size = 64M
+
+# Timezone and charset expected by Laravel apps
+default-time-zone = '+05:30'
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+
+# Slow query log stays off by default (disk); turn on when investigating.
+slow_query_log = OFF
+log_error = /var/log/mysql/error.log

@@ -32,7 +32,10 @@ backup_one() {
     file="$out/$app-files-$(timestamp).tar.gz"; tmp="$file.part"
     info "$app: archiving ${paths[*]}"
     # Laravel's framework cache/sessions/views and the app's own backup zips are excluded (regenerable or already a backup).
-    tar -C "$dir" --exclude='storage/app/backups' --exclude='storage/framework' -czf "$tmp" "${paths[@]}" || { rm -f "$tmp"; die "$app: tar failed"; }
+    # tar exits 1 (not 2) when a live file changed while being read (uploads in progress); that archive is still usable.
+    rc=0; tar -C "$dir" --exclude='storage/app/backups' --exclude='storage/framework' --exclude='storage/logs' --warning=no-file-changed \
+        -czf "$tmp" "${paths[@]}" || rc=$?
+    [[ "$rc" -le 1 ]] || { rm -f "$tmp"; die "$app: tar failed (exit $rc)"; }
     gzip -t "$tmp" && tar -tzf "$tmp" >/dev/null || { rm -f "$tmp"; die "$app: archive is corrupt"; }
     mv "$tmp" "$file"; chmod 600 "$file"
     ok "$app: $file ($(du -h "$file" | cut -f1))"

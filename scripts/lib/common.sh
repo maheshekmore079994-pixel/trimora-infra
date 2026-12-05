@@ -66,8 +66,8 @@ load_app_conf() {
     require_app_name "$name"
     [[ -f "$file" ]] || die "no descriptor for '$name': copy apps/example.conf to apps/$name.conf and fill it in"
     # Only KEY=value lines are accepted, so a descriptor can never run code.
-    if grep -Ev '^\s*(#|$|[A-Z_]+=[^;&|$`]*$)' "$file" >/dev/null; then
-        die "apps/$name.conf has a line that is not KEY=value"
+    if grep -Ev '^[[:space:]]*(#|$|[A-Z_]+=[A-Za-z0-9@:/._%+=-]*$)' "$file" >/dev/null; then
+        die "apps/$name.conf has a line that is not KEY=value (values may hold letters, digits and @:/._%+=- only; no spaces)"
     fi
     # shellcheck disable=SC1090
     source "$file"
@@ -98,7 +98,7 @@ render_template() {
     content="$(cat "$tpl")"
     for kv in "$@"; do
         key="${kv%%=*}"; val="${kv#*=}"
-        content="${content//\{\{$key\}\}/$val}"
+        content="${content//\{\{$key\}\}/"$val"}"   # quoted replacement: literal even with bash 5.2's patsub_replacement
     done
     if [[ "$content" =~ \{\{[A-Z_]+\}\} ]]; then
         die "template $tpl still has an unfilled placeholder: ${BASH_REMATCH[0]}"
@@ -110,7 +110,8 @@ render_template() {
 # ---------------------------------------------------------------- misc
 random_password() {
     # 32 characters from a URL-safe alphabet; no quotes or shell metacharacters, so it is safe inside .env and SQL.
-    LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32
+    # Finite input first: `tr < /dev/urandom | head` leaves tr killed by SIGPIPE, which pipefail turns into a failure.
+    head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 32
 }
 
 timestamp() { date +%Y%m%d-%H%M%S; }

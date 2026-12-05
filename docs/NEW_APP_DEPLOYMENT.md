@@ -11,7 +11,7 @@ nano apps/<name>.conf
 
 | Key | Meaning |
 |---|---|
-| `APP_REPO`, `APP_BRANCH` | What to deploy. Private repo: add a read-only deploy key for `www-data` (`sudo -u www-data ssh-keygen -t ed25519 -f /var/www/.ssh/id_ed25519`, paste `.pub` under the repo's Settings → Deploy keys) and use the `git@github.com:` URL. |
+| `APP_REPO`, `APP_BRANCH` | What to deploy. Private repo: add a read-only deploy key for `www-data` (`sudo -u www-data ssh-keygen -t ed25519 -N "" -f /var/www/.ssh/id_ed25519` — the folder and GitHub's host keys are prepared by the bootstrap — then paste `id_ed25519.pub` under the repo's Settings → Deploy keys) and use the `git@github.com:` URL. |
 | `APP_DOMAIN` | The public host. One app = one subdomain. |
 | `APP_TYPE` | `laravel` (serves its own Vite build), `laravel-api` (JSON only), `static` (Vite build, no PHP). |
 | `APP_VITE` | `yes` runs `npm ci && npm run build` on deploy. |
@@ -45,7 +45,7 @@ migrations, caches config/routes/views, fixes permissions (code 644/755, `storag
 nothing executable), installs the scheduler cron, and sets up workers if declared.
 
 **Review `.env` afterwards** for keys the script cannot know (mail, SMS, third-party APIs):
-`sudo nano /var/www/apps/<name>/.env` then `sudo -u www-data php8.x artisan config:cache`.
+`sudo nano /var/www/apps/<name>/.env` then `cd /var/www/apps/<name> && sudo -u www-data php8.x artisan config:cache`.
 
 ## 4. Web server and certificate
 
@@ -81,7 +81,7 @@ with docs/RESTORE.md.
 - Uploads (product photos, backup zips for restore) can be a few tens of MB: `APP_UPLOAD_MAX=64M`.
 - `php artisan app:ready` exists in the app for hosts without a shell; on this VM `deploy-laravel.sh` does the same
   work, so it is not needed.
-- Demo data: `sudo -u www-data APP_ENV=local php8.4 artisan db:seed --class=DemoDataSeeder` on a **fresh** database
+- Demo data: `cd /var/www/apps/aushvan && sudo -u www-data php8.4 artisan db:seed --class=DemoDataSeeder --force` on a **fresh** database
   only (never on a real shop's data).
 
 ## Static React (separate frontend)

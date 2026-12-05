@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates one MySQL database and one least-privilege user for an application, with a generated password.
-# The credentials are written to /root/.trimora/<app>.db (mode 600) and printed once; deploy-laravel.sh reads
+# The credentials are written to /root/.trimora/<app>.db (mode 600) and never printed; deploy-laravel.sh reads
 # that file to fill the app's .env. Idempotent: an existing database and user are kept (password unchanged)
 # unless --rotate-password is given.
 #
@@ -42,7 +42,7 @@ mysql --protocol=socket <<SQL
 CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
 ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX, ALTER, REFERENCES, CREATE TEMPORARY TABLES, LOCK TABLES, EXECUTE, CREATE VIEW, SHOW VIEW, TRIGGER ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX, ALTER, REFERENCES, CREATE TEMPORARY TABLES, LOCK TABLES, EXECUTE, CREATE VIEW, SHOW VIEW, TRIGGER, CREATE ROUTINE, ALTER ROUTINE ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost';
 FLUSH PRIVILEGES;
 SQL
 

@@ -34,13 +34,17 @@ START=$(date +%s)
 if [[ ! -d "$APP_DIR/.git" ]]; then
     info "First deploy: cloning $APP_REPO ($REF) into $APP_DIR"
     install -d -m 755 -o "$TRIMORA_WEB_USER" -g "$TRIMORA_WEB_USER" "$APP_DIR"
-    as_web_user "$TRIMORA_APPS_DIR" "git clone --quiet --branch '$REF' '$APP_REPO' '$APP_DIR'"
+    # Clone, then check out: --branch would accept only branches and tags, not a commit sha.
+    as_web_user "$TRIMORA_APPS_DIR" "git clone --quiet '$APP_REPO' '$APP_DIR' && cd '$APP_DIR' && git checkout --quiet '$REF'"
     FIRST=yes
 else
     info "Updating $APP_NAME to $REF"
     as_web_user "$APP_DIR" "git fetch --quiet --tags origin && git checkout --quiet '$REF' && (git symbolic-ref -q HEAD >/dev/null && git pull --quiet --ff-only origin '$REF' || true)"
     FIRST=no
 fi
+# The permission step below makes every file 644 (artisan included); without this git would report tracked
+# executables as modified and refuse the next checkout.
+as_web_user "$APP_DIR" "git config core.fileMode false"
 COMMIT="$(as_web_user "$APP_DIR" "git rev-parse --short HEAD")"
 ok "at commit $COMMIT"
 

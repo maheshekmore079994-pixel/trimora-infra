@@ -17,7 +17,7 @@ What `bootstrap-server.sh` and the per-app scripts put in place, and what stays 
 
 ## SSH
 
-`config/sshd/99-trimora.conf`: key-only (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`), no root
+`config/sshd/00-trimora.conf`: key-only (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`), no root
 login, `AllowUsers <admin>`, `MaxAuthTries 4`, no X11. The bootstrap refuses to apply it if the admin user has no
 `authorized_keys`, validates with `sshd -t`, **reloads** (never restarts) sshd, and removes its file again if the
 validation fails. Always open a second terminal and confirm a new login works before closing the first.

@@ -46,9 +46,9 @@ render_template config/nginx/laravel-app.conf.template "$tmp/laravel.conf" APP_N
 render_template config/nginx/static-react.conf.template "$tmp/static.conf" APP_NAME=demo APP_DIR=/var/www/apps/demo APP_DOMAIN=demo.example.com PHP_VERSION=8.3 APP_UPLOAD_MAX=20M && pass "nginx static template"
 render_template config/php/fpm-pool.conf.template "$tmp/pool.conf" APP_NAME=demo APP_DIR=/var/www/apps/demo PHP_VERSION=8.3 WEB_USER=www-data APP_UPLOAD_MAX=20M && pass "php-fpm pool template"
 render_template config/supervisor/laravel-worker.conf.template "$tmp/worker.conf" APP_NAME=demo APP_DIR=/var/www/apps/demo PHP_VERSION=8.3 WEB_USER=www-data QUEUE_NAME=default WORKERS=2 && pass "supervisor template"
-render_template config/sshd/99-trimora.conf "$tmp/sshd.conf" ADMIN_USER=ubuntu && pass "sshd template"
+render_template config/sshd/00-trimora.conf "$tmp/sshd.conf" ADMIN_USER=ubuntu && pass "sshd template"
 # A placeholder typo must be caught:
-if (render_template config/sshd/99-trimora.conf "$tmp/bad.conf" WRONG=x) 2>/dev/null; then red "render_template accepted an unfilled placeholder"; else pass "render_template rejects unfilled placeholders"; fi
+if (render_template config/sshd/00-trimora.conf "$tmp/bad.conf" WRONG=x) 2>/dev/null; then red "render_template accepted an unfilled placeholder"; else pass "render_template rejects unfilled placeholders"; fi
 
 echo "== rendered-file consistency"
 grep -q 'fastcgi_pass unix:/run/php/php8.3-fpm-demo.sock' "$tmp/laravel.conf" && grep -q 'listen = /run/php/php8.3-fpm-demo.sock' "$tmp/pool.conf" \

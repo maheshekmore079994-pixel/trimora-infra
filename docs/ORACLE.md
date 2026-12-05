@@ -73,7 +73,7 @@ Both must allow a port, or the VM is unreachable:
    sudo iptables -I INPUT 6 -p tcp --dport 443 -j ACCEPT
    sudo netfilter-persistent save
    ```
-   (`health-check.sh` and `curl -I http://<ip>/` from outside confirm the result.)
+   (`health-check.sh` confirms it; from outside use `curl -I -H "Host: aushvan.<domain>" http://<ip>/` — a plain `curl http://<ip>/` is closed without a reply on purpose by the catch-all site.)
 
 ## Bootstrap
 

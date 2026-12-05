@@ -42,7 +42,10 @@ export NEEDRESTART_MODE=a
 info "Updating apt and installing base tools"
 apt-get update -q
 apt-get install -y -q software-properties-common curl git unzip zip ca-certificates gnupg lsb-release \
-    ufw fail2ban logrotate cron acl jq htop
+    ufw fail2ban logrotate cron acl jq htop bind9-dnsutils openssh-client
+
+info "Clock: Asia/Kolkata so cron times (backups, shop-hour avoidance) mean IST"
+timedatectl set-timezone Asia/Kolkata 2>/dev/null || warn "could not set the timezone; cron times below are in the VM's zone ($(date +%Z))"
 
 info "Adding the PHP PPA (ondrej/php: the standard source for PHP 8.3/8.4 on Ubuntu)"
 if ! grep -rq "ondrej/php" /etc/apt/sources.list.d/ 2>/dev/null; then
@@ -61,11 +64,16 @@ for v in "${VERS[@]}"; do
         "php$v-redis"
     install -m 644 "$CONFIG_DIR/php/99-trimora.ini" "/etc/php/$v/fpm/conf.d/99-trimora.ini"
     install -m 644 "$CONFIG_DIR/php/99-trimora.ini" "/etc/php/$v/cli/conf.d/99-trimora.ini"
-    # The default "www" pool is not used (each app gets its own pool); disabling it frees its workers.
+    # CLI runs artisan jobs that may legitimately take long (seeding, zipping backups): no execution-time limit there.
+    printf 'max_execution_time = 0\nmemory_limit = 512M\n' > "/etc/php/$v/cli/conf.d/99-trimora-cli.ini"
+    # The default "www" pool is not used by any site (each app gets its own pool), but php-fpm refuses to start with
+    # zero pools, so it is kept as a near-free on-demand pool instead of being removed.
     if [[ -f "/etc/php/$v/fpm/pool.d/www.conf" ]]; then
-        mv "/etc/php/$v/fpm/pool.d/www.conf" "/etc/php/$v/fpm/pool.d/www.conf.disabled"
+        sed -i -E 's/^;?pm = .*/pm = ondemand/; s/^;?pm\.max_children = .*/pm.max_children = 2/; s/^;?pm\.process_idle_timeout = .*/pm.process_idle_timeout = 10s/' "/etc/php/$v/fpm/pool.d/www.conf"
     fi
+    "php-fpm$v" -t >/dev/null 2>&1 || die "php-fpm$v -t failed after installing the base configuration"
     systemctl enable --now "php$v-fpm"
+    systemctl reload-or-restart "php$v-fpm"
 done
 # `php` on the command line = the first requested version.
 update-alternatives --set php "/usr/bin/php${VERS[0]}" >/dev/null 2>&1 || true
@@ -91,6 +99,16 @@ ok "node $(node -v), npm $(npm -v)"
 info "Directories"
 install -d -m 755 -o "$TRIMORA_WEB_USER" -g "$TRIMORA_WEB_USER" "$TRIMORA_APPS_DIR"
 install -d -m 755 -o "$TRIMORA_WEB_USER" -g "$TRIMORA_WEB_USER" /var/www/.composer /var/www/.npm /var/www/letsencrypt
+# The web user clones repositories: give it an .ssh folder (for a deploy key) with GitHub's host keys known,
+# so a private-repo clone never stops at an interactive host-key prompt.
+install -d -m 700 -o "$TRIMORA_WEB_USER" -g "$TRIMORA_WEB_USER" /var/www/.ssh
+if [[ ! -s /var/www/.ssh/known_hosts ]]; then
+    ssh-keyscan -t ed25519,rsa github.com 2>/dev/null > /var/www/.ssh/known_hosts || warn "could not fetch GitHub host keys (offline?)"
+    chown "$TRIMORA_WEB_USER:$TRIMORA_WEB_USER" /var/www/.ssh/known_hosts; chmod 644 /var/www/.ssh/known_hosts
+fi
+# Git refuses to operate on a directory owned by another user; the deploy scripts run git as the web user, so this
+# only matters for root running git by hand inside an app folder.
+git config --system --add safe.directory '*' 2>/dev/null || true
 install -d -m 750 -o "$TRIMORA_WEB_USER" -g adm "$TRIMORA_LOG_DIR"
 install -d -m 700 "$TRIMORA_SECRETS_DIR"
 install -d -m 700 "$TRIMORA_BACKUP_DIR" "$TRIMORA_BACKUP_DIR/db" "$TRIMORA_BACKUP_DIR/files"
@@ -133,7 +151,7 @@ info "Log rotation"
 install -m 644 "$CONFIG_DIR/logrotate/trimora" /etc/logrotate.d/trimora
 logrotate -d /etc/logrotate.d/trimora >/dev/null 2>&1 || warn "logrotate dry-run reported a problem; check /etc/logrotate.d/trimora"
 
-info "Backups: nightly database and file backups (02:30 and 03:00 IST) through cron"
+info "Backups: nightly database and file backups (02:30 and 03:00, VM time = IST after the step above) through cron"
 cat > /etc/cron.d/trimora-backups <<EOF
 # Installed by trimora-infra bootstrap-server.sh. Logs in $TRIMORA_LOG_DIR/backup.log
 SHELL=/bin/bash
@@ -161,18 +179,25 @@ systemctl restart fail2ban
 if [[ "$SKIP_SSH" == "no" ]]; then
     info "SSH hardening for admin user '$ADMIN_USER' (key-only, no root login)"
     id "$ADMIN_USER" >/dev/null 2>&1 || die "admin user '$ADMIN_USER' does not exist; pass --admin-user"
-    if [[ ! -s "/home/$ADMIN_USER/.ssh/authorized_keys" && ! -s "/root/.ssh/authorized_keys" ]]; then
-        die "no authorized_keys for $ADMIN_USER: add your public key before disabling password login"
+    # Root's key is useless once PermitRootLogin is off, so only the admin user's key counts.
+    if [[ ! -s "/home/$ADMIN_USER/.ssh/authorized_keys" ]]; then
+        die "no /home/$ADMIN_USER/.ssh/authorized_keys: add your public key before disabling password login"
     fi
-    render_template "$CONFIG_DIR/sshd/99-trimora.conf" /etc/ssh/sshd_config.d/99-trimora.conf "ADMIN_USER=$ADMIN_USER"
-    chmod 644 /etc/ssh/sshd_config.d/99-trimora.conf
-    # Ubuntu cloud images ship 50-cloud-init.conf with PasswordAuthentication; our 99- file wins, but only if sshd
-    # accepts the whole config. Validate first; on failure remove our file so nothing changes.
+    render_template "$CONFIG_DIR/sshd/00-trimora.conf" /etc/ssh/sshd_config.d/00-trimora.conf "ADMIN_USER=$ADMIN_USER"
+    chmod 644 /etc/ssh/sshd_config.d/00-trimora.conf
+    # sshd keeps the FIRST value it reads for a keyword and includes sshd_config.d/*.conf in name order, which is why
+    # the file is 00- (before cloud-init's 50-cloud-init.conf). Validate, reload (never restart), then prove the
+    # effective settings with sshd -T; on any failure remove our file so nothing changes.
     if sshd -t 2>/tmp/sshd-t.err; then
         systemctl reload ssh 2>/dev/null || systemctl reload sshd
-        ok "sshd reloaded; this session stays open. Test a NEW login before closing it."
+        if sshd -T 2>/dev/null | grep -qi '^passwordauthentication no' && sshd -T 2>/dev/null | grep -qi '^permitrootlogin no'; then
+            ok "sshd reloaded with key-only login; this session stays open. Test a NEW login before closing it."
+        else
+            rm -f /etc/ssh/sshd_config.d/00-trimora.conf; systemctl reload ssh 2>/dev/null || true
+            die "sshd -T does not show the hardened values (another drop-in sets them first); file removed, nothing changed"
+        fi
     else
-        rm -f /etc/ssh/sshd_config.d/99-trimora.conf
+        rm -f /etc/ssh/sshd_config.d/00-trimora.conf
         die "sshd -t rejected the hardened config ($(cat /tmp/sshd-t.err)); nothing was changed"
     fi
 else

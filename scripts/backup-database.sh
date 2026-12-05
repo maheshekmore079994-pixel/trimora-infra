@@ -32,14 +32,16 @@ backup_one() {
     install -d -m 700 "$dir"
     file="$dir/$app-$(timestamp).sql.gz"; tmp="$file.part"
     info "$app: dumping database $DB_DATABASE"
-    # --single-transaction: consistent InnoDB snapshot without locking the app out. Routines/triggers/events included.
-    if ! MYSQL_PWD="$DB_PASSWORD" mysqldump -h 127.0.0.1 -u "$DB_USERNAME" --single-transaction --quick --routines --triggers --events \
+    # --single-transaction: consistent InnoDB snapshot without locking the app out. Routines and triggers included;
+    # no --events (Laravel apps have none and it would need the EVENT privilege). A failure is reported and counted,
+    # never fatal, so one broken app cannot cancel the other apps' nightly backups.
+    if ! MYSQL_PWD="$DB_PASSWORD" mysqldump -h 127.0.0.1 -u "$DB_USERNAME" --single-transaction --quick --routines --triggers \
             --set-gtid-purged=OFF --no-tablespaces "$DB_DATABASE" | gzip -6 > "$tmp"; then
-        rm -f "$tmp"; die "$app: mysqldump failed"
+        rm -f "$tmp"; warn "$app: mysqldump failed"; FAILED=$((FAILED+1)); return 0
     fi
     # Verify: gzip integrity and the completion marker mysqldump writes last.
-    gzip -t "$tmp" || { rm -f "$tmp"; die "$app: dump file is corrupt"; }
-    zcat "$tmp" | tail -n 5 | grep -q "Dump completed" || { rm -f "$tmp"; die "$app: dump is incomplete (no 'Dump completed' marker)"; }
+    gzip -t "$tmp" || { rm -f "$tmp"; warn "$app: dump file is corrupt"; FAILED=$((FAILED+1)); return 0; }
+    zcat "$tmp" | tail -n 5 | grep -q "Dump completed" || { rm -f "$tmp"; warn "$app: dump is incomplete (no 'Dump completed' marker)"; FAILED=$((FAILED+1)); return 0; }
     mv "$tmp" "$file"; chmod 600 "$file"
     size="$(du -h "$file" | cut -f1)"
     tables="$(zcat "$file" | grep -c '^CREATE TABLE' || true)"
@@ -47,6 +49,7 @@ backup_one() {
     find "$dir" -name "$app-*.sql.gz" -mtime "+$KEEP" -print -delete | sed 's/^/   pruned /'
 }
 
+FAILED=0
 if [[ "$TARGET" == "all" ]]; then
     shopt -s nullglob
     found=0
@@ -57,3 +60,4 @@ else
     backup_one "$TARGET"
 fi
 echo "disk: $(df -h "$TRIMORA_BACKUP_DIR" | awk 'NR==2 {print $4" free of "$2}')"
+[[ "$FAILED" -eq 0 ]] || die "$FAILED backup(s) failed"

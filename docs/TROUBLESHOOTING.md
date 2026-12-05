@@ -25,11 +25,11 @@ Start with `sudo ./scripts/health-check.sh`. It names the failing piece; the sec
 
 **500 / blank page** — `tail -n 50 /var/www/apps/<app>/storage/logs/laravel-$(date +%F).log`. Usual causes: a
 missing `.env` key (then `config:cache` again), a permission on `storage/` (`deploy-laravel.sh` fixes them), a
-migration that did not run (`sudo -u www-data php8.x artisan migrate:status`).
+migration that did not run (`cd /var/www/apps/<app> && sudo -u www-data php8.x artisan migrate:status`).
 
 **"419 Page Expired" / sign-in loops / CSRF** — `APP_URL` must be `https://<domain>`, `SESSION_SECURE_COOKIE=true`
 needs HTTPS end to end (Cloudflare **Full**, not Flexible), `SANCTUM_STATEFUL_DOMAINS` must equal the host exactly.
-After editing `.env`: `sudo -u www-data php8.x artisan config:cache`.
+After editing `.env`: `cd /var/www/apps/<app> && sudo -u www-data php8.x artisan config:cache`.
 
 **429 Too Many Requests** — nginx rate limit (`trimora_login` 5 r/min on sign-in paths, `trimora_general` 30 r/s).
 Legitimate bursts: raise the numbers in `config/nginx/conf.d/trimora-ratelimit.conf`, re-run bootstrap, reload.
@@ -42,15 +42,15 @@ in-VM iptables, docs/ORACLE.md). `sudo certbot certificates`, `journalctl -u cer
 (docs/ORACLE.md "Open ports"). `sudo iptables -L INPUT -n --line-numbers`.
 
 **Locked out of SSH** — `bootstrap-server.sh` keeps the running session alive and only reloads sshd after
-`sshd -t`. If a new login fails: in the still-open session `sudo rm /etc/ssh/sshd_config.d/99-trimora.conf && sudo
+`sshd -t`. If a new login fails: in the still-open session `sudo rm /etc/ssh/sshd_config.d/00-trimora.conf && sudo
 systemctl reload ssh`, fix the key, re-run. Without an open session use the provider's console (Oracle Cloud Shell
 console connection / AWS EC2 Instance Connect or serial console).
 
 **Scheduler not running** — `cat /etc/cron.d/trimora-<app>`, `sudo systemctl status cron`,
-`sudo -u www-data php8.x artisan schedule:list`. The log only grows when a task runs.
+`cd /var/www/apps/<app> && sudo -u www-data php8.x artisan schedule:list`. The log only grows when a task runs.
 
 **Queue stuck** — `sudo supervisorctl status`, `sudo supervisorctl restart <app>-worker:*`,
-`sudo -u www-data php8.x artisan queue:failed`.
+`cd /var/www/apps/<app> && sudo -u www-data php8.x artisan queue:failed`.
 
 **Disk filling** — `sudo du -xh --max-depth=2 /var /var/www | sort -h | tail -n 20`. Usual suspects: Laravel
 logs (`LOG_CHANNEL=daily` + logrotate keeps 8 weeks), `node_modules` (deleted after each build if space is tight:
@@ -73,10 +73,11 @@ pipe the non-zero case to a free channel — a Telegram bot message or an e-mail
 editing the cron line in `/etc/cron.d/trimora-backups`, for example:
 
 ```
-15 * * * * root /root/trimora-infra/scripts/health-check.sh --quiet || curl -s -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" -d chat_id=$CHAT -d text="$(hostname): health check failed"
+15 * * * * root /home/ubuntu/trimora-infra/scripts/health-check.sh --quiet >> /var/log/trimora/health.log 2>&1 || { . /etc/trimora-alerts.env; curl -s -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" -d chat_id="$CHAT" -d text="$(hostname): health check failed"; }
 ```
 
-(Token and chat id in `/etc/trimora-alerts.env`, 600, sourced by the cron line; not in Git.)
+(`/etc/trimora-alerts.env` holds `TOKEN=…` and `CHAT=…`, mode 600, not in Git; the path to the repository is
+wherever it was cloned, `/home/ubuntu/trimora-infra` in the README.)
 
 ## Getting a clean slate for one app
 

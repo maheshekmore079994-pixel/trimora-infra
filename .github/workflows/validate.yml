@@ -31,8 +31,8 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2034
           TRIMORA_SECRETS_DIR=/tmp/x source scripts/lib/common.sh
-          render_template config/sshd/99-trimora.conf /tmp/99-trimora.conf ADMIN_USER=runner
-          sudo install -m 644 /tmp/99-trimora.conf /etc/ssh/sshd_config.d/99-trimora.conf
+          render_template config/sshd/00-trimora.conf /tmp/99-trimora.conf ADMIN_USER=runner
+          sudo install -m 644 /tmp/99-trimora.conf /etc/ssh/sshd_config.d/00-trimora.conf
           sudo sshd -t
       - name: php-fpm pool and supervisor config parse
         run: |

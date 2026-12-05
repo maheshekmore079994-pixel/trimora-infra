@@ -24,6 +24,8 @@ server {
     # Built assets: long cache, served by nginx directly.
     location ~* \.(?:css|js|mjs|woff2?|ttf|svg|png|jpe?g|gif|ico|webp|map)$ {
         expires 30d;
+        # add_header in a location replaces the inherited set, so the security headers are included again here.
+        include snippets/trimora-security-headers.conf;
         add_header Cache-Control "public, immutable";
         access_log off;
         try_files $uri =404;

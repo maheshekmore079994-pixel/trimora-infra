@@ -51,10 +51,11 @@ fi
 shopt -s nullglob
 for conf in "$APPS_CONF_DIR"/*.conf; do
     app="$(basename "$conf" .conf)"; [[ "$app" == "example" ]] && continue
-    ( # subshell: load_app_conf sets globals
-        load_app_conf "$app" 2>/dev/null || { bad "$app" "descriptor invalid"; exit 0; }
+    ( # subshell: load_app_conf sets globals. It exits with its own problem count, added to the total below.
+        PROBLEMS=0
+        load_app_conf "$app" 2>/dev/null || { bad "$app" "descriptor invalid"; exit "$PROBLEMS"; }
         [[ "$QUIET" == "no" ]] && echo "  -- $app ($APP_DOMAIN)"
-        [[ -d "$APP_DIR" ]] || { say "$app deploy" "not deployed yet"; exit 0; }
+        [[ -d "$APP_DIR" ]] || { say "$app deploy" "not deployed yet"; exit "$PROBLEMS"; }
         # HTTP through nginx on this VM with the right Host header (works before DNS exists).
         code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $APP_DOMAIN" "https://127.0.0.1/" || true)"
         [[ "$code" =~ ^(000|4(04|26)|5..)$ ]] && code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $APP_DOMAIN" "http://127.0.0.1/" || true)"
@@ -94,8 +95,9 @@ for conf in "$APPS_CONF_DIR"/*.conf; do
         if [[ -n "$recent" ]] && grep -q "\.ERROR\|\.CRITICAL\|\.EMERGENCY" "$recent"; then
             bad "$app laravel log" "errors in the last hour: $(grep -c '\.ERROR\|\.CRITICAL\|\.EMERGENCY' "$recent") (see $recent)"
         fi
-        exit 0
-    ) || true
+        exit "$PROBLEMS"
+    ) && app_problems=0 || app_problems=$?
+    PROBLEMS=$((PROBLEMS + app_problems))
 done
 
 if [[ "$PROBLEMS" -gt 0 ]]; then

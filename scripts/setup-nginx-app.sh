@@ -29,7 +29,7 @@ else
         "APP_NAME=$APP_NAME" "APP_DIR=$APP_DIR" "PHP_VERSION=$APP_PHP_VERSION" "WEB_USER=$TRIMORA_WEB_USER" "APP_UPLOAD_MAX=$APP_UPLOAD_MAX"
     chmod 644 "$POOL"
     if "php-fpm$APP_PHP_VERSION" -t >/tmp/fpm-t.log 2>&1; then
-        systemctl reload "php$APP_PHP_VERSION-fpm"
+        systemctl reload-or-restart "php$APP_PHP_VERSION-fpm"
         ok "pool installed, php$APP_PHP_VERSION-fpm reloaded"
     else
         rm -f "$POOL"

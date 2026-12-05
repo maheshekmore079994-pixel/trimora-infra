@@ -8,25 +8,25 @@ findtime = 10m
 maxretry = 5
 # Never ban the loopback or private ranges (the VCN / VPC).
 ignoreip = 127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
-backend = systemd
+# "auto" lets file-based jails (nginx) read their logpath; the sshd jail below reads the journal.
 
 [sshd]
 enabled = true
 mode = aggressive
 port = ssh
+backend = systemd
 
-# Repeated 4xx bursts against nginx (scanners). Uses nginx's own log; conservative thresholds.
-[nginx-http-auth]
-enabled = true
-
+# Scanners probing for phpMyAdmin, .env, wp-login and the like.
 [nginx-botsearch]
 enabled = true
+port = http,https
 logpath = /var/log/nginx/*access.log
 maxretry = 10
 
-# Too many 429s from the login rate limit in a short time = someone guessing passwords.
+# Too many 429s from the nginx login rate limit in a short time = someone guessing passwords.
 [nginx-limit-req]
 enabled = true
+port = http,https
 logpath = /var/log/nginx/*error.log
 maxretry = 20
 findtime = 5m

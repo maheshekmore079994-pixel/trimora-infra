@@ -25,16 +25,21 @@ jobs:
           render_template config/nginx/static-react.conf.template /tmp/demo-static.conf APP_NAME=demo-static APP_DIR=/var/www/apps/demo APP_DOMAIN=static.example.com PHP_VERSION=8.3 APP_UPLOAD_MAX=20M
           sudo install -m 644 /tmp/demo.conf /tmp/demo-static.conf /etc/nginx/sites-enabled/
           sudo rm -f /etc/nginx/sites-enabled/default
-          sudo nginx -t
+          # Failures become check annotations (readable without downloading the log).
+          sudo nginx -t > /tmp/nginx-t.log 2>&1 || { echo "::error title=nginx -t::$(tr '\n' ' ' < /tmp/nginx-t.log)"; exit 1; }
+          cat /tmp/nginx-t.log
       - name: sshd -t on the rendered hardening file
+        if: always()
         run: |
           set -euo pipefail
           # shellcheck disable=SC2034
           TRIMORA_SECRETS_DIR=/tmp/x source scripts/lib/common.sh
           render_template config/sshd/00-trimora.conf /tmp/99-trimora.conf ADMIN_USER=runner
           sudo install -m 644 /tmp/99-trimora.conf /etc/ssh/sshd_config.d/00-trimora.conf
-          sudo sshd -t
+          sudo sshd -t > /tmp/sshd-t.log 2>&1 || { echo "::error title=sshd -t::$(tr '\n' ' ' < /tmp/sshd-t.log)"; exit 1; }
+          sudo sshd -T | grep -iE '^(passwordauthentication|permitrootlogin|allowusers) '
       - name: php-fpm pool and supervisor config parse
+        if: always()
         run: |
           set -euo pipefail
           # shellcheck disable=SC2034
@@ -43,7 +48,8 @@ jobs:
           render_template config/php/fpm-pool.conf.template /tmp/demo-pool.conf APP_NAME=demo APP_DIR=/var/www/apps/demo PHP_VERSION=8.3 WEB_USER=www-data APP_UPLOAD_MAX=20M
           sudo install -d /var/log/trimora
           sudo install -m 644 /tmp/demo-pool.conf /etc/php/8.3/fpm/pool.d/demo.conf
-          sudo php-fpm8.3 -t
+          sudo php-fpm8.3 -t > /tmp/fpm-t.log 2>&1 || { echo "::error title=php-fpm -t::$(tr '\n' ' ' < /tmp/fpm-t.log)"; exit 1; }
           render_template config/supervisor/laravel-worker.conf.template /tmp/demo-worker.conf APP_NAME=demo APP_DIR=/var/www/apps/demo PHP_VERSION=8.3 WEB_USER=www-data QUEUE_NAME=default WORKERS=2
           sudo install -m 644 /tmp/demo-worker.conf /etc/supervisor/conf.d/demo-worker.conf
-          sudo supervisord -c /etc/supervisor/supervisord.conf -n & sleep 3; sudo supervisorctl reread
+          sudo supervisorctl reread > /tmp/sup.log 2>&1 || { echo "::error title=supervisor::$(tr '\n' ' ' < /tmp/sup.log)"; exit 1; }
+          cat /tmp/sup.log

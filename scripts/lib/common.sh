@@ -103,7 +103,8 @@ render_template() {
     if [[ "$content" =~ \{\{[A-Z_]+\}\} ]]; then
         die "template $tpl still has an unfilled placeholder: ${BASH_REMATCH[0]}"
     fi
-    install -d -m 755 "$(dirname "$dest")"
+    # Create the folder only when missing: install -d on an existing folder would reset its mode (and fail on /tmp).
+    [[ -d "$(dirname "$dest")" ]] || install -d -m 755 "$(dirname "$dest")"
     printf '%s\n' "$content" > "$dest"
 }
 
